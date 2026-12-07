@@ -522,9 +522,6 @@
   .reveal-ready .reveal { opacity: 0; transform: translateY(16px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
   .reveal-ready .reveal.in { opacity: 1; transform: none; }
 
-  #view { animation: fade .5s ease; }
-  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-
   @media (max-width: 960px) {
     .hero-grid { grid-template-columns: 1fr; align-items: start; }
     .work-grid { grid-template-columns: 1fr; }
@@ -564,7 +561,6 @@
     .reveal-ready .reveal { opacity: 1; transform: none; transition: none; }
     .marquee-track { animation: none; }
     .cover svg { transition: none; }
-    #view { animation: none; }
   }
   /* ---------- ocean layer + time of day ---------- */
 
@@ -594,11 +590,11 @@
     transition-timing-function: ease;
   }
 
-  html { background: var(--ocean-deep); }
+  html { background: linear-gradient(180deg, var(--ocean-top) 0%, var(--ocean-mid) 40%, var(--ocean-deep) 100%); }
 
   .ocean-canvas {
     position: fixed; inset: 0; width: 100%; height: 100%;
-    z-index: -2; display: block; pointer-events: none;
+    z-index: -2; display: block; pointer-events: none; opacity: 0;
     background: linear-gradient(180deg, var(--ocean-top) 0%, var(--ocean-mid) 40%, var(--ocean-deep) 100%);
   }
   .ocean-glow {
@@ -1104,6 +1100,7 @@
       gl.uniform1f(U.uDepth, cDepth);
       gl.uniform1f(U.uPan, cPan);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      canvas.style.opacity = "1";
     }
 
     function frame(ts) {
@@ -1168,6 +1165,7 @@
           if (instant) time = 12;
         }
         resize();
+        paint();
         if (reduced) { blend(1); paint(); }
         else { start(); }
       },
