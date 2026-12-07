@@ -43,7 +43,13 @@
           </div>
           <input class="pp-range" id="ppTime" type="range" min="0" max="1440" step="5" value="780" aria-label="Hour of day">
           <div class="pp-chips" id="ppChips"></div>
-          <label class="pp-auto"><input type="checkbox" id="ppAutoToggle"><span>Follow local time</span><span class="pp-auto-time" id="ppLocal"></span></label>
+          <div class="pp-follow">
+            <label class="pp-auto"><input type="checkbox" id="ppAutoToggle"><span>Follow local time</span></label>
+            <label class="pp-auto"><input type="checkbox" id="ppSolarToggle"><span>Follow solar position</span></label>
+          </div>
+          <p class="pp-local-time" id="ppLocal"></p>
+          <p class="pp-solar-status" id="ppSolarStatus" role="status" aria-live="polite" hidden></p>
+          <p class="pp-solar-hint">Location is requested only when enabled; coordinates aren't stored by this site.</p>
         </div>
       </div>
       <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav"></button>
@@ -726,9 +732,15 @@
   }
   .pp-chip:hover { color: var(--ink); border-color: var(--ink-3); }
   .pp-chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  .pp-auto { display: flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--ink-2); cursor: pointer; user-select: none; }
+  .pp-follow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+  .pp-auto { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; letter-spacing: .02em; color: var(--ink-2); cursor: pointer; user-select: none; }
   .pp-auto input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
-  .pp-auto-time { margin-left: auto; color: var(--ink-3); }
+  .pp-auto input:disabled { cursor: not-allowed; }
+  .pp-local-time, .pp-solar-status, .pp-solar-hint { font-family: var(--mono); font-size: 10px; line-height: 1.45; }
+  .pp-local-time { margin: 6px 0 0; text-align: right; color: var(--ink-3); }
+  .pp-solar-status { margin: 6px 0 0; color: var(--ink-2); }
+  .pp-solar-hint { margin: 6px 0 0; color: var(--ink-3); }
+  .pp-range:disabled, .pp-chip:disabled { opacity: .48; cursor: not-allowed; }
 
   @media (max-width: 720px) {
     .hero-foot .hero-scroll { display: none; }
@@ -2503,10 +2515,106 @@ const atmos = (function () {
 })();
 let oceanHandle = null;
 let atmosSnap = null;
+let solarCoords = null;
+let solarNow = null;
+let solarWatchId = null;
+let solarPending = false;
+let solarRequest = 0;
+let solarPrevious = null;
+let solarStatus = "";
 
 const saveAtmos = () => { try { localStorage.setItem(ATMOS_KEY, JSON.stringify(atmos)); } catch (e) {} };
 const localHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
-const atmosHour = () => (atmos.mode === "auto" ? localHour() : atmos.hour);
+const atmosHour = () => atmos.mode === "solar" && solarNow
+  ? solarNow.phaseHour
+  : atmos.mode === "auto" ? localHour() : atmos.hour;
+
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+
+function calculateSolarPosition(date, latitude, longitude) {
+  // NOAA solar-position approximation using the date and opted-in coordinates.
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const yearEnd = Date.UTC(date.getUTCFullYear() + 1, 0, 1);
+  const dayOfYear = Math.floor((date.getTime() - yearStart) / 86400000) + 1;
+  const daysInYear = (yearEnd - yearStart) / 86400000;
+  const utcHour = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const gamma = 2 * Math.PI / daysInYear * (dayOfYear - 1 + (utcHour - 12) / 24);
+  const equationOfTime = 229.18 * (
+    0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma)
+  );
+  const declination = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+    - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+    - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+  const latitudeRad = latitude * Math.PI / 180;
+  const solarMinutes = utcHour * 60 + equationOfTime + 4 * longitude;
+  const solarHour = ((solarMinutes / 60) % 24 + 24) % 24;
+  const hourAngleDeg = ((solarMinutes / 4) % 360 + 360) % 360 - 180;
+  const hourAngle = hourAngleDeg * Math.PI / 180;
+  const sinLatitude = Math.sin(latitudeRad);
+  const cosLatitude = Math.cos(latitudeRad);
+  const sinDeclination = Math.sin(declination);
+  const cosDeclination = Math.cos(declination);
+  const sinElevation = clamp(
+    sinLatitude * sinDeclination + cosLatitude * cosDeclination * Math.cos(hourAngle),
+    -1, 1
+  );
+  const elevation = Math.asin(sinElevation) * 180 / Math.PI;
+  const sunriseCosine = (
+    Math.sin(-0.833 * Math.PI / 180) - sinLatitude * sinDeclination
+  ) / Math.max(1e-8, cosLatitude * cosDeclination);
+  const sunriseHourAngle = sunriseCosine >= -1 && sunriseCosine <= 1
+    ? Math.acos(sunriseCosine) * 180 / Math.PI / 15
+    : null;
+  const sunrise = sunriseHourAngle === null ? null : 12 - sunriseHourAngle;
+  const sunset = sunriseHourAngle === null ? null : 12 + sunriseHourAngle;
+  let phaseHour;
+
+  if (sunriseHourAngle === null) {
+    phaseHour = elevation > 0 ? 13 : 0.4;
+  } else if (elevation <= -18) {
+    phaseHour = solarHour < 12 ? 0.4 : 23.2;
+  } else if (elevation <= -6) {
+    phaseHour = solarHour < 12
+      ? 0.4 + (elevation + 18) / 12 * 4.2
+      : 20.2 + (-elevation - 6) / 12 * 2.2;
+  } else if (elevation <= 0) {
+    phaseHour = solarHour < 12
+      ? 4.6 + (elevation + 6) / 6 * 1.1
+      : 20.2 - (elevation + 6) / 6 * 1.7;
+  } else if (solarHour < 12) {
+    phaseHour = 5.7 + clamp((solarHour - sunrise) / (12 - sunrise), 0, 1) * (13 - 5.7);
+  } else {
+    phaseHour = 13 + clamp((solarHour - 12) / (sunset - 12), 0, 1) * (18.5 - 13);
+  }
+
+  return { hour: solarHour, phaseHour, elevation };
+}
+
+function solarAtmosphere() {
+  if (!solarCoords || !window.OCEAN) return null;
+  solarNow = calculateSolarPosition(new Date(), solarCoords.latitude, solarCoords.longitude);
+  const snap = window.OCEAN.sampleAt(solarNow.phaseHour);
+  snap.sun.x = 0.16 + clamp((solarNow.hour - 6) / 12, 0, 1) * 0.68;
+  snap.sun.y = 1.04 + Math.sin(Math.max(0, solarNow.elevation) * Math.PI / 180) * 0.54;
+  snap.sun.alt = solarNow.elevation;
+  snap.ocean.sunX = snap.sun.x;
+  snap.ocean.sunY = snap.sun.y;
+  const daylight = clamp((solarNow.elevation + 6) / 18, 0, 1);
+  snap.ocean.rayAmt *= 0.08 + daylight * 0.92;
+  snap.ocean.causticAmt *= 0.18 + daylight * 0.82;
+  snap.ocean.surfaceAmt *= daylight;
+  snap.ocean.glow *= 0.25 + daylight * 0.75;
+  return snap;
+}
+
+function solarArcPoint(sun) {
+  const elevation = sun.elevation * Math.PI / 180;
+  return {
+    x: arcPoint(clamp(sun.hour, 6, 18)).x,
+    y: 84 - 76 * Math.sin(elevation)
+  };
+}
 
 function fmtHour(h) {
   const t = ((h % 24) + 24) % 24;
@@ -2530,35 +2638,47 @@ function arcPoint(h) {
 function paintHeroHud() {
   const el = document.getElementById("heroHud");
   if (!el || !atmosSnap) return;
-  const when = atmos.mode === "auto" ? fmtHour(localHour()) + " local" : "preset " + fmtHour(atmos.hour);
-  el.innerHTML = '<span class="hud-dot"></span><b>' + esc(atmosSnap.name) + "</b><span>" + when + "</span>";
+  const when = atmos.mode === "solar"
+    ? "Solar position · " + fmtHour(localHour()) + " local"
+    : atmos.mode === "auto" ? fmtHour(localHour()) + " local" : "preset " + fmtHour(atmos.hour);
+  el.innerHTML = '<span class="hud-dot"></span><b>' + esc(atmosSnap.name) + '</b><span> · ' + esc(when) + "</span>";
 }
 
 function paintAtmosUI() {
   const snap = atmosSnap;
   if (!snap) return;
   const h = atmosHour();
+  const displayedHour = atmos.mode === "manual" ? h : localHour();
   const glyph = document.getElementById("phaseGlyph");
   if (glyph) glyph.innerHTML = icon(phaseGlyph(snap.name));
   const now = document.getElementById("ppNow");
-  if (now) now.textContent = snap.name + " · " + fmtHour(h);
+  if (now) now.textContent = snap.name + " · " + fmtHour(displayedHour) + (atmos.mode === "manual" ? "" : " local");
   const dot = document.getElementById("ppDot");
   if (dot) {
-    const p = arcPoint(h);
+    const p = atmos.mode === "solar" && solarNow ? solarArcPoint(solarNow) : arcPoint(h);
     dot.setAttribute("cx", p.x.toFixed(1));
     dot.setAttribute("cy", Math.min(p.y, 98).toFixed(1));
     dot.setAttribute("r", p.y > 92 ? "4" : "5.5");
     dot.style.fill = snap.css.sun;
   }
   const range = document.getElementById("ppTime");
-  if (range && document.activeElement !== range) range.value = String(Math.round(h * 60));
+  if (range) {
+    if (document.activeElement !== range) range.value = String(Math.round(displayedHour * 60));
+  }
   const tog = document.getElementById("ppAutoToggle");
   if (tog) tog.checked = atmos.mode === "auto";
+  const solarTog = document.getElementById("ppSolarToggle");
+  if (solarTog) solarTog.checked = atmos.mode === "solar" || solarPending;
   const local = document.getElementById("ppLocal");
-  if (local) local.textContent = fmtHour(localHour());
+  if (local) local.textContent = fmtHour(localHour()) + " local";
   document.querySelectorAll(".pp-chip").forEach((b) => {
     b.setAttribute("aria-pressed", atmos.mode === "manual" && Math.abs(Number(b.getAttribute("data-h")) - atmos.hour) < 0.02 ? "true" : "false");
   });
+  const status = document.getElementById("ppSolarStatus");
+  if (status) {
+    status.textContent = solarStatus;
+    status.hidden = !solarStatus;
+  }
   paintHeroHud();
 }
 
@@ -2579,13 +2699,98 @@ function applyAtmos(snap, instant) {
 }
 
 function refreshAtmos(instant) {
-  if (window.OCEAN) applyAtmos(window.OCEAN.sampleAt(atmosHour()), instant);
+  if (!window.OCEAN) return;
+  if (atmos.mode === "solar") {
+    const snap = solarAtmosphere();
+    if (!snap) {
+      solarStatus = "Solar position is unavailable. Enable it again to request your location.";
+      atmos.mode = "auto";
+      solarCoords = null;
+      solarNow = null;
+      applyAtmos(window.OCEAN.sampleAt(localHour()), instant);
+      return;
+    }
+    applyAtmos(snap, instant);
+    return;
+  }
+  solarNow = null;
+  applyAtmos(window.OCEAN.sampleAt(atmosHour()), instant);
 }
 
 function buildPhaseChips() {
   const ctn = document.getElementById("ppChips");
   if (!ctn || !window.OCEAN) return;
   ctn.innerHTML = window.OCEAN.phases.map((p) => '<button class="pp-chip" type="button" data-h="' + p.h + '" aria-pressed="false">' + esc(p.label) + "</button>").join("");
+}
+
+function stopSolarTracking(restorePrevious) {
+  solarRequest++;
+  if (solarWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(solarWatchId);
+  solarWatchId = null;
+  solarCoords = null;
+  solarNow = null;
+  solarPending = false;
+  if (restorePrevious && solarPrevious) {
+    atmos.mode = solarPrevious.mode;
+    atmos.hour = solarPrevious.hour;
+  }
+  solarPrevious = null;
+}
+
+function solarLocationError(error) {
+  if (error && error.code === 1) return "Location permission was denied. Solar tracking is off.";
+  if (error && error.code === 2) return "Your location is unavailable. Try enabling solar tracking again.";
+  if (error && error.code === 3) return "The location request timed out. Try again.";
+  return "Could not read your location. Solar tracking is off.";
+}
+
+function failSolarTracking(request, message) {
+  if (request !== solarRequest) return;
+  stopSolarTracking(true);
+  solarStatus = message;
+  refreshAtmos(false);
+  saveAtmos();
+}
+
+function startSolarTracking() {
+  solarPrevious = { mode: atmos.mode, hour: atmos.hour };
+  solarPending = true;
+  solarStatus = "Requesting location access…";
+  paintAtmosUI();
+  const request = ++solarRequest;
+  if (!navigator.geolocation || typeof navigator.geolocation.watchPosition !== "function") {
+    failSolarTracking(request, "Location isn't available in this browser or page context.");
+    return;
+  }
+
+  try {
+    solarWatchId = navigator.geolocation.watchPosition((position) => {
+      if (request !== solarRequest) return;
+      const { latitude, longitude } = position.coords;
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+        || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        failSolarTracking(request, "The browser returned invalid location data. Solar tracking is off.");
+        return;
+      }
+      solarCoords = { latitude, longitude };
+      solarPending = false;
+      atmos.mode = "solar";
+      solarStatus = "Following the sun for this session; this site doesn't store your coordinates.";
+      refreshAtmos(false);
+    }, (error) => {
+      if (request !== solarRequest) return;
+      if (solarPending) {
+        failSolarTracking(request, solarLocationError(error));
+        return;
+      }
+      if (solarWatchId !== null) navigator.geolocation.clearWatch(solarWatchId);
+      solarWatchId = null;
+      solarStatus = "Location updates stopped; continuing with the last known position.";
+      paintAtmosUI();
+    }, { enableHighAccuracy: false, maximumAge: 300000, timeout: 15000 });
+  } catch {
+    failSolarTracking(request, "Could not start location access. Solar tracking is off.");
+  }
 }
 
 function wirePhasePanel() {
@@ -2602,8 +2807,10 @@ function wirePhasePanel() {
   if (chips) chips.addEventListener("click", (e) => {
     const b = e.target.closest(".pp-chip");
     if (!b) return;
+    if (atmos.mode === "solar" || solarPending) stopSolarTracking(false);
     atmos.mode = "manual";
     atmos.hour = Number(b.getAttribute("data-h"));
+    solarStatus = "";
     refreshAtmos(false);
     saveAtmos();
   });
@@ -2611,8 +2818,10 @@ function wirePhasePanel() {
   const range = document.getElementById("ppTime");
   if (range) {
     range.addEventListener("input", () => {
+      if (atmos.mode === "solar" || solarPending) stopSolarTracking(false);
       atmos.mode = "manual";
       atmos.hour = Number(range.value) / 60;
+      solarStatus = "";
       document.documentElement.style.setProperty("--atmos", "90ms");
       refreshAtmos(false);
     });
@@ -2624,8 +2833,22 @@ function wirePhasePanel() {
 
   const tog = document.getElementById("ppAutoToggle");
   if (tog) tog.addEventListener("change", () => {
+    if (atmos.mode === "solar" || solarPending) stopSolarTracking(false);
     atmos.mode = tog.checked ? "auto" : "manual";
     if (atmos.mode === "manual") atmos.hour = localHour();
+    solarStatus = "";
+    refreshAtmos(false);
+    saveAtmos();
+  });
+
+  const solarTog = document.getElementById("ppSolarToggle");
+  if (solarTog) solarTog.addEventListener("change", () => {
+    if (solarTog.checked) {
+      startSolarTracking();
+      return;
+    }
+    stopSolarTracking(true);
+    solarStatus = "";
     refreshAtmos(false);
     saveAtmos();
   });
@@ -2674,7 +2897,7 @@ function init() {
     document.documentElement.classList.add("atmos-ready");
   }));
   setInterval(() => {
-    if (atmos.mode === "auto") refreshAtmos(false); else paintAtmosUI();
+    if (atmos.mode === "auto" || atmos.mode === "solar") refreshAtmos(false); else paintAtmosUI();
   }, 20000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) paintAtmosUI(); });
 
