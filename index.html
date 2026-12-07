@@ -1539,7 +1539,7 @@ const PHOTOGRAPHY = {
     { slug: "transect-line", title: "On the Transect Line", year: "2025", cats: ["Monitoring"], note: "Thirty metres of tape, four eyes, one very patient crab.", img: PH.fnPhoto, figs: [PH.rwQuadrat, PH.rwCounted], href: "#/photography/transect-line", desc: ["Thirty metres of tape, four eyes, one very patient crab.", "A beginner buddy pair's first survey: buoyancy wobbles, ID debates, and why the scribe's pencil matters more than the camera."] },
     { slug: "rescue-night", title: "Night on Rescue Call", year: "2024", cats: ["Wildlife"], note: "A seal pup, a storm, and the quietest crowd control ever.", img: PH.mmCover, figs: [PH.mmColony, PH.mmRelease], href: "#/photography/rescue-night", desc: ["A seal pup, a storm, and the quietest crowd control ever.", "How the hotline rota works after dark — headtorches, towels, the vet on speakerphone, and a release three weeks later."] },
     { slug: "water-sample", title: "A Year of Water Samples", year: "2024", cats: ["Water Quality"], note: "Fifty-two Tuesdays at the same outfall.", img: PH.wwCover, figs: [PH.fnLab, PH.wwEvidence], href: "#/photography/water-sample", desc: ["Fifty-two Tuesdays at the same outfall.", "Rain, gulls, one broken bottle crate — and the graph that finally moved the council from sympathy to action."] },
-    { slug: "meadow-planting", title: "Planting the Meadow", year: "2025", cats: ["Restoration"], note: "Knee-deep mud, two thousand plugs, endless tea.", img: PH.sgCover, figs: [PH.fnSalema, PH.sgAfter], href: "#/photography/meadow-planting", desc: ["Knee-deep mud, two thousand plugs, endless tea.", "Why seagrass planting is 5% planting and 95% aftercare — and how volunteers adopt rows like allotments."] },
+    { slug: "meadow-planting", title: "Planting the Meadow", year: "2025", cats: ["Restoration"], note: "Two test plots, many seasons of patient aftercare.", img: PH.sgCover, figs: [PH.fnSalema, PH.sgAfter], href: "#/photography/meadow-planting", source: { label: "UNEP — Out of the Blue: The Value of Seagrasses to the Environment and to People", href: "https://wedocs.unep.org/handle/20.500.11822/32636" }, desc: ["Seagrass is a flowering marine plant, not seaweed. Meadows shelter young fish and invertebrates; their leaves slow currents and catch suspended sediment, while roots and rhizomes anchor the seabed. Together, these structures can help keep water clearer and soften wave action along coasts.", "The climate story lies beneath the leaves: carbon-rich plant material can accumulate in waterlogged meadow sediments. Restoration starts by protecting intact beds and reducing pressures such as nutrient pollution, murky runoff, dredging and boat scarring. Planting makes sense only where local light, seabed and water conditions suit the species; small trials and repeated checks of survival and meadow cover matter more than the number of plugs planted."] },
     { slug: "fish-count", title: "Counting Fish Together", year: "2025", cats: ["Monitoring", "Community"], note: "Snorkellers, grandparents, and twenty species to learn.", img: PH.fcSchool, figs: [PH.fnTurtle, PH.fcStation], href: "#/photography/fish-count", desc: ["Snorkellers, grandparents and twenty species to learn.", "The census route anyone can walk-swim, the slate shorthand, and the school graphs drawn from the same data."] }
   ]
 };
@@ -2039,8 +2039,8 @@ function viewPhotoSeries(slug) {
   const prev = PHOTOGRAPHY.series[(idx - 1 + PHOTOGRAPHY.series.length) % PHOTOGRAPHY.series.length];
 
   const hero = '<figure class="deck-cover reveal band" style="margin:0"><div class="shot-media" style="aspect-ratio:21/9">' +
-    '<img data-src="' + esc(s.img) + '" alt="' + esc(s.title + " — " + (s.note || "")) + '" decoding="async">' +
-    '</div><div class="deck-cap-wrap"><figcaption class="deck-cap"><span class="k">Field note</span><span class="t">' + esc(s.note || s.title) + " — photo: Wikimedia Commons" + "</span></figcaption></div></figure>";
+    '<img data-src="' + esc(s.img) + '" alt="' + esc(s.title + " — field photograph") + '" decoding="async">' +
+    '</div><div class="deck-cap-wrap"><figcaption class="deck-cap"><span class="k">Field note</span><span class="t">' + esc(s.title) + " — photo: Wikimedia Commons" + "</span></figcaption></div></figure>";
 
   const figs = s.figs || [];
   const body = (s.desc || []).map((t, i) => {
@@ -2053,7 +2053,11 @@ function viewPhotoSeries(slug) {
     '</div><figcaption class="deck-cap"><span class="n">' + pad2(i + 1) + '</span><span class="k">Field photo</span><span class="t">' + esc(s.title + " — photo: Wikimedia Commons") + "</span></figcaption></figure>" : "");
   }).join("");
 
+  const source = s.source
+    ? '<div class="callout note"><h4>Further reading</h4><p><a href="' + esc(s.source.href) + '" target="_blank" rel="noopener noreferrer">' + esc(s.source.label) + "</a></p></div>"
+    : "";
   const notes = '<div class="deck-note"><div class="callout note"><h4>Mockup note</h4><p>' + esc("This field note is an illustrative example. Replace it with a real dispatch from your chapter: who was there, what you found, what changed.") + "</p></div>" +
+    source +
     '<div class="callout"><h4>Take part</h4><p>Every note ends with a rota. <a href="#/contact" style="border-bottom:1px solid var(--line)">Join the next shift →</a></p></div></div>';
 
   const pager = '<div class="container band"><div class="pager">' +
