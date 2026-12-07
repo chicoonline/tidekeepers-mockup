@@ -725,11 +725,13 @@
   .pp-range { width: 100%; margin: 2px 0 12px; accent-color: var(--accent); background: transparent; cursor: pointer; }
   .pp-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px; }
   .pp-chip {
-    font-family: var(--mono); font-size: 10px; letter-spacing: .01em; text-transform: uppercase;
-    padding: 7px 2px; border-radius: 999px; border: 1px solid var(--line); background: transparent;
+    display: grid; place-items: center; min-height: 32px;
+    padding: 5px 2px; border-radius: 999px; border: 1px solid var(--line); background: transparent;
     color: var(--ink-2); cursor: pointer; text-align: center; white-space: nowrap;
     transition: background-color .25s, color .25s, border-color .25s;
   }
+  .pp-chip .phase-glyph { width: 18px; height: 18px; }
+  .pp-chip .phase-glyph svg { width: 18px; height: 18px; }
   .pp-chip:hover { color: var(--ink); border-color: var(--ink-3); }
   .pp-chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .pp-follow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
@@ -2720,7 +2722,10 @@ function refreshAtmos(instant) {
 function buildPhaseChips() {
   const ctn = document.getElementById("ppChips");
   if (!ctn || !window.OCEAN) return;
-  ctn.innerHTML = window.OCEAN.phases.map((p) => '<button class="pp-chip" type="button" data-h="' + p.h + '" aria-pressed="false">' + esc(p.label) + "</button>").join("");
+  ctn.innerHTML = window.OCEAN.phases.map((p) => (
+    '<button class="pp-chip" type="button" data-h="' + p.h + '" aria-label="' + esc(p.label) + '" title="' + esc(p.label) + '" aria-pressed="false">' +
+    '<span class="phase-glyph" aria-hidden="true">' + icon(phaseGlyph(p.label)) + "</span></button>"
+  )).join("");
 }
 
 function stopSolarTracking(restorePrevious) {
