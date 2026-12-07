@@ -515,7 +515,8 @@
   #footLinks { display: flex; flex-flow: row nowrap; align-items: center; gap: 22px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 3px; scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
   #footLinks::-webkit-scrollbar { width: 0; height: 0; display: none; }
   #footLinks .fl-track { display: flex; flex-flow: row nowrap; align-items: center; gap: 22px; flex: 0 0 auto; }
-  #footLinks a { white-space: nowrap; }
+  #footLinks a, #footLinks .demo-contact { white-space: nowrap; }
+  #footLinks .demo-contact { font-size: 15px; color: var(--ink-2); }
   #footLinks.is-ticker { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
   .foot-name { font-family: var(--serif); font-size: 22px; margin: 0; }
   .foot-label { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 4px; }
@@ -1222,7 +1223,7 @@ const SITE = {
   status: "Join a cleanup, survey or rescue shift",
   statusShort: "Grassroots ocean conservation",
   intro: "Lean, local and volunteer-powered — reef monitoring, beach cleanups, wildlife rescue, water testing and habitat restoration for living seas.",
-  email: "hello@tidekeepers.org",
+  email: "hello@example.org",
   links: [
     { label: "Find a local chapter", note: "Volunteer", href: "#/about" },
     { label: "Upcoming cleanups", note: "Calendar", href: "#/work/clean-surf" },
@@ -2114,7 +2115,8 @@ function viewContact() {
   const links = SITE.links.map((l) => '<a class="link-cell reveal" href="' + esc(l.href) + '"><span class="lc-l">' + esc(l.label) + '</span><span class="lc-r">' + esc(l.note) + "</span></a>").join("");
   return pageHead("Get involved", "Join the <em>rota</em>", "") +
     '<section class="section" style="padding-top:30px"><div class="container">' +
-    '<p class="contact-big"><a href="mailto:' + esc(SITE.email) + '">' + esc(SITE.email) + "</a></p>" +
+    '<p class="contact-big">' + esc(SITE.email) + "</p>" +
+    '<p class="muted mono" style="font-size:12px;margin-top:8px;letter-spacing:.04em">Demo address — not monitored. This is a placeholder, not a working inbox.</p>' +
     '<p class="lede" style="margin-top:26px">' + esc(SITE.status) + ". No experience needed for beach, shore and scribe roles — dive and rescue roles add training first.</p>" +
     '<div class="focus-grid" style="margin-top:40px">' +
     '<div class="focus reveal"><h3>1 · Come once</h3><p>Join a cleanup or a rockpool morning. Gloves, pickers and hot drinks provided. Bring boots and a friend.</p></div>' +
@@ -2122,8 +2124,6 @@ function viewContact() {
     '<div class="focus reveal"><h3>3 · Hold a rota</h3><p>Adopt a transect, an outfall or a seal-watch shift. The network handles insurance, protocols and data.</p></div>' +
     "</div>" +
     '<div class="link-list" style="margin-top:44px">' + links + "</div>" +
-    '<p style="margin-top:30px"><button class="btn ghost" id="copyMail" type="button">Copy email address</button></p>' +
-    '<p class="muted mono" style="font-size:12px;margin-top:26px;letter-spacing:.04em">Demo contact — this inbox is illustrative. Point it at your real volunteer address before launch.</p>' +
     "</div></section>";
 }
 
@@ -2331,16 +2331,6 @@ function wirePhotoGallery(rootEl) {
   apply(mode);
 }
 
-function wireCopy(rootEl) {
-  const btn = rootEl.querySelector("#copyMail");
-  if (!btn) return;
-  btn.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(SITE.email); } catch (e) { /* clipboard may be blocked */ }
-    btn.textContent = "Copied ✓";
-    setTimeout(() => { btn.textContent = "Copy email address"; }, 1800);
-  });
-}
-
 function wireRotator() {
   const el = document.getElementById("rotWord");
   if (!el) return;
@@ -2379,7 +2369,6 @@ function route() {
   setActiveNav(nav);
   closeMenu();
   wireFilters(view);
-  wireCopy(view);
   wirePhotoGallery(view);
   wireLightbox();
   wireDeck();
@@ -2917,7 +2906,7 @@ function init() {
 
   const footLinks = document.getElementById("footLinks");
   const footLinkHTML = SITE.links.map((l) => '<a href="' + esc(l.href) + '">' + esc(l.label) + "</a>").join("") +
-    '<a href="mailto:' + esc(SITE.email) + '">' + esc(SITE.email) + "</a>";
+    '<span class="demo-contact">Demo address — not monitored: ' + esc(SITE.email) + "</span>";
   footLinks.innerHTML = '<div class="fl-track">' + footLinkHTML + "</div>";
   wireFootLinks();
 
