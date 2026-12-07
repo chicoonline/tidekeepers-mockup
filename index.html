@@ -130,7 +130,7 @@
     --halo: #f2fbfb;
     --sun-x: 50%;
     --sun-y: 4%;
-    --atmos: 820ms;
+    --atmos: 0ms;
   }
 
   .theme-dark {
@@ -589,6 +589,7 @@
       --ocean-top var(--atmos), --ocean-mid var(--atmos), --ocean-deep var(--atmos);
     transition-timing-function: ease;
   }
+  .atmos-ready { --atmos: 820ms; }
 
   html { background: linear-gradient(180deg, var(--ocean-top) 0%, var(--ocean-mid) 40%, var(--ocean-deep) 100%); }
 
@@ -1066,7 +1067,11 @@
       var h = Math.max(2, Math.round((canvas.clientHeight || window.innerHeight || 600) * dpr));
       var px = w * h;
       if (px > MAX_PIXELS) { var k = Math.sqrt(MAX_PIXELS / px); w = Math.max(2, Math.round(w * k)); h = Math.max(2, Math.round(h * k)); }
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.style.opacity = "0";
+        canvas.width = w;
+        canvas.height = h;
+      }
       gl.viewport(0, 0, canvas.width, canvas.height);
     }
 
@@ -1127,7 +1132,6 @@
       var ck = 1 - Math.exp(-dt * 3.2);
       cDepth += (tDepth - cDepth) * ck;
       cPan += (tPan - cPan) * ck;
-      paint();
       acc += dt; frames++;
       if (acc > 1.4) {
         var fps = frames / acc;
@@ -1135,6 +1139,7 @@
         else if (fps > 56 && quality < 1) { quality = Math.min(1, quality * 1.12); resize(); }
         acc = 0; frames = 0;
       }
+      paint();
     }
 
     function start() {
@@ -2658,7 +2663,6 @@ function init() {
   bootOcean();
   buildPhaseChips();
   wirePhasePanel();
-  document.documentElement.style.setProperty("--atmos", "0ms");
   refreshAtmos(true);
   updateCamera(true);
   window.addEventListener("pointermove", (e) => {
@@ -2667,7 +2671,7 @@ function init() {
     if (oceanHandle && oceanHandle.setCamera) oceanHandle.setCamera(camD, camP + ptrPX * 0.07, false);
   }, { passive: true });
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    document.documentElement.style.removeProperty("--atmos");
+    document.documentElement.classList.add("atmos-ready");
   }));
   setInterval(() => {
     if (atmos.mode === "auto") refreshAtmos(false); else paintAtmosUI();
